@@ -13,6 +13,8 @@ class StockTypeController extends Controller
         return view('production.stock_types', compact('stockTypes'));
     }
 
+
+    //store and update methods for creating and updating stock types
     public function store(Request $request)
     {
         $validated = $request->validate([

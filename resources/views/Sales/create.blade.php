@@ -15,6 +15,9 @@
     </div>
 
    @include('theme.success')
+   @if($errors->any())
+       <div class="alert alert-danger">{{ $errors->first() }}</div>
+   @endif
     <section class="section">
         <div class="row">
             <div class="col-lg-12">
@@ -69,14 +72,16 @@
                                     <div class="input-group">
                                         <span class="input-group-text"><i class="bi bi-box"></i></span>
                                         <input type="number" name="quantity" id="quantity" class="form-control"
-                                               min="1" max="{{ $availableStock }}" required>
+                                               min="1" max="{{ $availableStock }}" required
+                                               aria-describedby="quantity-error" value="{{ old('quantity') }}">
                                     </div>
+                                    <div id="quantity-error" class="text-danger small mt-1" aria-live="polite"></div>
                                 </div>
 
                                 <div class="col-md-4">
                                     <label class="form-label fw-bold"><i class="bi bi-tag me-1"></i> Unit Price <span class="text-danger">*</span></label>
                                     <div class="input-group">
-                                        <span class="input-group-text">$</span>
+                                        <span class="input-group-text">RWF</span>
                                         <input type="number" name="unit_price" id="unit_price"
                                                class="form-control" step="0.01" min="0" value="30" required>
                                     </div>
@@ -87,7 +92,7 @@
                                 <div class="col-md-6">
                                     <label class="form-label fw-bold"><i class="bi bi-calculator me-1"></i> Total Amount</label>
                                     <div class="input-group">
-                                        <span class="input-group-text">$</span>
+                                        <span class="input-group-text">RWF</span>
                                         <input type="text" id="total_price"
                                                class="form-control bg-light text-success fw-bold"
                                                placeholder="0.00" readonly>
@@ -99,7 +104,11 @@
                                     <label class="form-label fw-bold"><i class="bi bi-credit-card me-1"></i> Payment Method <span class="text-danger">*</span></label>
                                     <select name="payment_method" class="form-select" required>
                                         @foreach($paymentMethods as $method)
-                                            <option value="{{ $method }}">{{ ucfirst($method) }}</option>
+                                            <option value="{{ $method }}">{{ match ($method) {
+                                                'mobile' => 'Mobile Money (MTN Rwanda)',
+                                                'card' => 'Visa / Mastercard',
+                                                default => ucfirst($method),
+                                            } }}</option>
                                         @endforeach
                                     </select>
                                 </div>
@@ -128,52 +137,31 @@
 </main>
 
 @include('theme.footer')
-@push('scripts')
 <script>
-document.addEventListener('DOMContentLoaded', () => {
-    const quantityInput = document.getElementById('quantity');
-    const unitPriceInput = document.getElementById('unit_price');
-    const totalPriceInput = document.getElementById('total_price');
-    const maxQty = parseInt(quantityInput?.getAttribute('max')) || 1000000;
+(() => {
+    const quantity = document.getElementById('quantity');
+    const price = document.getElementById('unit_price');
+    const total = document.getElementById('total_price');
+    if (!quantity || !price || !total) return;
 
-    function formatCurrency(value) {
-        return parseFloat(value || 0).toFixed(2);
-    }
+    const quantityError = document.getElementById('quantity-error');
 
     function calculateTotal() {
-        const quantity = parseFloat(quantityInput.value) || 0;
-        let unitPrice = parseFloat(unitPriceInput.value) || 0;
-
-        if (quantity > maxQty) {
-            quantityInput.value = maxQty;
-        }
-
-        const total = quantity * unitPrice;
-        totalPriceInput.value = formatCurrency(total);
-
-        // Optional debug
-        console.log(`QTY: ${quantity}, PRICE: ${unitPrice}, TOTAL: ${total}`);
+        const exceedsStock = quantity.validity.rangeOverflow;
+        const message = exceedsStock ? `Only ${quantity.max} bricks available. Enter a smaller quantity.` : '';
+        quantityError.textContent = message;
+        quantity.classList.toggle('is-invalid', exceedsStock);
+        quantity.setCustomValidity(message);
+        const count = Math.max(0, quantity.valueAsNumber || 0);
+        const unitPrice = Math.max(0, price.valueAsNumber || 0);
+        total.value = (count * unitPrice).toFixed(2);
     }
 
-    if (quantityInput && unitPriceInput) {
-        quantityInput.addEventListener('input', calculateTotal);
-        unitPriceInput.addEventListener('input', calculateTotal);
-
-        calculateTotal(); // Init
-    }
-
-    // Initialize Select2 (optional)
-    if (window.$ && $.fn.select2) {
-        $('.select2').select2({
-            theme: 'bootstrap-5',
-            width: '100%',
-            placeholder: 'Select an option...',
-            allowClear: true,
-        });
-    }
-});
+    quantity.addEventListener('input', calculateTotal);
+    price.addEventListener('input', calculateTotal);
+    calculateTotal();
+})();
 </script>
-@endpush
 @push('styles')
 <style>
     #total_price {

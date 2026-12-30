@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use App\Models\TransportRecord;
@@ -237,13 +238,13 @@ $employee = \App\Models\Employee::findOrFail($request->employee_id);
                     }
 
                     $this->updateStockQtyById($transition['from_id'], -$quantity);
-                    $this->logStockChange($request->employee_id, $transition['from_id'], 'decrease', $quantity, $request->transport_date, $transport->id);
+                    $this->logStockChange($transition['from_id'], 'decrease', $quantity, $request->transport_date, $transport->id);
                 }
 
                 // ➕ TO STOCK transition
                 if (!empty($transition['to_id'])) {
                     $this->updateStockQtyById($transition['to_id'], $quantity);
-                    $this->logStockChange($request->employee_id, $transition['to_id'], 'increase', $quantity, $request->transport_date, $transport->id);
+                    $this->logStockChange($transition['to_id'], 'increase', $quantity, $request->transport_date, $transport->id);
                 }
             }
         }
@@ -296,7 +297,7 @@ protected function getStockIdTransition(string $toName): array
     ];
 }
 
-protected function updateStockQtyById($stockTypeId, $qtyChange): void
+protected function updateStockQtyById(int $stockTypeId, $qtyChange): void
 {
     $stock = BrickStock::firstOrCreate(
         ['stock_type_id' => $stockTypeId],
@@ -307,10 +308,10 @@ protected function updateStockQtyById($stockTypeId, $qtyChange): void
     $stock->save();
 }
 
-protected function logStockChange($employeeId, $stockTypeId, $action, $qty, $date, $transportId = null): void
+protected function logStockChange(int $stockTypeId, $action, $qty, $date, $transportId = null): void
 {
-    BrickStockLog::create([
-        'employee_id'   => $employeeId,
+    BrickStockLog::query()->create([
+        'employee_id'   => Auth::id(),
         'stock_type_id' => $stockTypeId,
         'action'        => $action,
         'quantity'      => $qty,
@@ -393,7 +394,7 @@ protected function logStockChange($employeeId, $stockTypeId, $action, $qty, $dat
     /**
      * Validate stock availability with detailed reporting
      */
-    protected function validateStockAvailability($stockTypeId, $requiredQuantity): bool
+    protected function validateStockAvailability(int $stockTypeId, $requiredQuantity): bool
     {
         $stock = BrickStock::firstOrCreate(
             ['stock_type_id' => $stockTypeId],
@@ -413,7 +414,7 @@ protected function logStockChange($employeeId, $stockTypeId, $action, $qty, $dat
     /**
      * Check stock availability (for validation)
      */
-    protected function checkStockAvailability($stockTypeId, $requiredQuantity): array
+    protected function checkStockAvailability(int $stockTypeId, $requiredQuantity): array
     {
         try {
             $stock = BrickStock::firstOrCreate(
@@ -595,7 +596,7 @@ protected function deductFromProduction($quantity)
     /**
      * Update stock with comprehensive validation and logging
      */
-    protected function updateStock($stockTypeId, $qtyChange, $employeeId, $date, $referenceId, $action)
+    protected function updateStock(int $stockTypeId, $qtyChange, $employeeId, $date, $referenceId, $action)
     {
         $stock = BrickStock::firstOrCreate(
             ['stock_type_id' => $stockTypeId],
@@ -635,7 +636,7 @@ protected function deductFromProduction($quantity)
 /**
  * Updates stock quantity AND creates log entry atomically
  */
-protected function updateStockWithLog($stockTypeId, $qtyChange, $employeeId, $date, $referenceId, $action)
+protected function updateStockWithLog(int $stockTypeId, $qtyChange, $employeeId, $date, $referenceId, $action)
 {
     DB::beginTransaction();
     
@@ -687,7 +688,7 @@ protected function updateStockWithLog($stockTypeId, $qtyChange, $employeeId, $da
 /**
  * Creates log entry with validation
  */
-protected function createStockLog($employeeId, $stockTypeId, $action, $quantity, $date, $referenceId, $beforeQty, $afterQty)
+protected function createStockLog($employeeId, int $stockTypeId, $action, $quantity, $date, $referenceId, $beforeQty, $afterQty)
 {
     // Validate inputs
     if (!Employee::find($employeeId)) {
@@ -699,7 +700,7 @@ protected function createStockLog($employeeId, $stockTypeId, $action, $quantity,
     }
 
     $logData = [
-        'employee_id' => $employeeId,
+        'employee_id' => Auth::id(),
         'stock_type_id' => $stockTypeId,
         'action' => $action,
         'quantity' => $quantity,
@@ -711,7 +712,7 @@ protected function createStockLog($employeeId, $stockTypeId, $action, $quantity,
     ];
 
     try {
-        $log = BrickStockLog::create($logData);
+        $log = BrickStockLog::query()->create($logData);
         
         if (!$log->exists) {
             throw new \Exception("Log entry not created");
@@ -739,7 +740,7 @@ protected function createStockLog($employeeId, $stockTypeId, $action, $quantity,
  */
 
 
-protected function validateLogParameters($employeeId, $stockTypeId, $action, $quantity, $date)
+protected function validateLogParameters($employeeId, int $stockTypeId, $action, $quantity, $date)
 {
     $errors = [];
     

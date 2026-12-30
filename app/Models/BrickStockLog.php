@@ -38,12 +38,12 @@ class BrickStockLog extends Model
     ];
 
     /**
-     * Get the associated employee
+     * The stock log's employee_id references the user who recorded the change.
      */
     public function employee(): BelongsTo
     {
-        return $this->belongsTo(Employee::class)->withDefault([
-            'name' => 'Unknown Employee'
+        return $this->belongsTo(User::class, 'employee_id')->withDefault([
+            'name' => 'Unknown User'
         ]);
     }
 

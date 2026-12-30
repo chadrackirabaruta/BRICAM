@@ -19,6 +19,7 @@ use App\Http\Controllers\{
 
 // ================= PUBLIC ROUTES =================
 Route::view('/', 'welcome');
+Route::get('/payments/pesapal/ipn', [SalesController::class, 'pesapalNotification'])->middleware('throttle:60,1');
 require __DIR__ . '/auth.php';
 
 // ================= AUTHENTICATED ROUTES =================
@@ -38,9 +39,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // ---------------- PROFILE ----------------
     Route::view('/profile', 'profile')->name('profile');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.patch');
+    Route::delete('/profile', [ProfileController::class, 'destroy']);
     Route::prefix('user')->group(function () {
         Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-        Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+        Route::match(['put', 'patch'], '/profile', [ProfileController::class, 'update'])->name('profile.update');
         Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
     });
     Route::resource('users', UserController::class);
@@ -107,6 +110,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // ---------------- SALES ----------------
     Route::resource('sales', SalesController::class);
+    Route::get('/card/{id}', [SalesController::class, 'card'])->name('card.show');
+    Route::post('/card/{id}', [SalesController::class, 'processCard'])->middleware('throttle:10,1')->name('card.process');
+    Route::get('/momo/{id}', [SalesController::class, 'momo'])->name('momo.show');
+    Route::post('/momo/{id}', [SalesController::class, 'processMomo'])->middleware('throttle:12,1')->name('momo.process');
     Route::get('sales/{sale}/receipt', [SalesController::class, 'receipt'])->name('sales.receipt');
 
     // Payments

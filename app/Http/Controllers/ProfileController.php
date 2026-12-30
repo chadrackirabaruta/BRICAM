@@ -34,7 +34,9 @@ class ProfileController extends Controller
 
         $request->user()->save();
 
-        return Redirect::route('profile.edit')->with('status', 'profile-updated');
+        $destination = $request->routeIs('profile.patch') ? 'profile' : 'profile.edit';
+
+        return Redirect::route($destination)->with('status', 'profile-updated');
     }
 
     /**

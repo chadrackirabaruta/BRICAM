@@ -30,6 +30,7 @@ class DashboardController extends Controller
         // Get filter from query or default to 'today'
         $filter = $request->query('filter', 'today');
         
+        // These sample events use today's date regardless of the selected filter.
         $timelineEvents = [
             [
                 'title' => 'Team Meeting',
@@ -662,6 +663,7 @@ class DashboardController extends Controller
                 'message' => 'Dashboard cache cleared successfully'
             ]);
             
+            // Clear other related caches if needed
         } catch (\Exception $e) {
             Log::error("Cache clear error: " . $e->getMessage());
             return response()->json([

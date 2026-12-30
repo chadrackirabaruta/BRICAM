@@ -82,7 +82,8 @@ public function create()
             'stockType'      => $stockType,
             'availableStock' => $availableStock->quantity,
             'customers'      => Customer::where('status', 'active')->orderBy('name')->get(),
-            'paymentMethods' => $this->getPaymentMethods(),
+            'paymentMethods' => \Illuminate\Support\Facades\Schema::hasTable('card_checkouts')
+                ? [...$this->getPaymentMethods(), 'card'] : $this->getPaymentMethods(),
             // Employee/user selection removed; employee_id will always be logged-in user
         ]);
 
@@ -116,6 +117,17 @@ public function store(Request $request)
                 ->withErrors(['stock' => 'No stock type available for sale.']);
         }
 
+        if ($validated['payment_method'] === 'card') {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('card_checkouts')) {
+                throw ValidationException::withMessages(['payment_method' => 'Card checkout is unavailable.']);
+            }
+            return $this->startCard($validated, $stockType);
+        }
+
+        if ($validated['payment_method'] === 'mobile') {
+            return $this->startMomo($validated, $stockType);
+        }
+
         $sale = DB::transaction(function () use ($validated, $stockType) {
 
             // Check stock availability
@@ -140,6 +152,9 @@ public function store(Request $request)
             ->with('success', 'Sale completed successfully!');
 
     } catch (\Throwable $e) {
+        if ($e instanceof ValidationException) {
+            throw $e;
+        }
         Log::error('Sale failed: '.$e->getMessage(), [
             'trace' => $e->getTraceAsString(),
             'request' => $request->all(),
@@ -235,6 +250,7 @@ public function edit(Sales $sale)
      */
 public function update(Request $request, Sales $sale)
 {
+    abort_if($sale->payment_method === 'card', 403, 'Verified card sales cannot be edited.');
     $validated = $request->validate([
         'customer_id'    => 'required|exists:customers,id',
         'quantity'       => 'required|integer|min:1',
@@ -330,6 +346,7 @@ private function getLastStockQuantity(): int
      */
  public function destroy(Sales $sale)
 {
+    abort_if($sale->payment_method === 'card', 403, 'Deleting a sale cannot refund a verified card payment.');
     // Restrict delete if more than 1 hour passed since sale
     // (use diffInSeconds(now()) > 5 for testing)
     if ($sale->created_at->diffInMinutes(now()) > 30) {
@@ -391,7 +408,7 @@ protected function validateSaleRequest(Request $request, Sales $sale = null)
         'customer_id'    => 'required|exists:customers,id',
         'quantity'       => "required|integer|min:1|max:{$availableStock}",
         'unit_price'     => 'required|numeric|min:0',
-        'payment_method' => 'required|string|in:cash,credit,bank,mobile',
+        'payment_method' => 'required|string|in:cash,credit,bank,mobile,card',
         'notes'          => 'nullable|string|max:500',
     ], [
         'quantity.max' => "Cannot exceed available stock ({$availableStock}).",
@@ -406,6 +423,9 @@ protected function validateSaleRequest(Request $request, Sales $sale = null)
 
 
 
+use HandlesMomo;
+use HandlesCard;
+
 private function checkStockAvailability(StockType $stockType, int $requiredQuantity, int $saleId = null)
 {
     // Ensure the stock record exists
@@ -414,6 +434,7 @@ private function checkStockAvailability(StockType $stockType, int $requiredQuant
         ['quantity' => 0]
     );
 
+    $stock = BrickStock::whereKey($stock->id)->lockForUpdate()->firstOrFail();
     // Check if requested quantity exceeds available stock
     if ($requiredQuantity > $stock->quantity) {
         $referenceInfo = $saleId ? " (Sale ID: {$saleId})" : "";
